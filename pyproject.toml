@@ -1,0 +1,28 @@
+[project]
+name = "slobot-humanoid"
+version = "0.1.0"
+description = "Teaching a humanoid to walk."
+readme = "README.md"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "huggingface-hub>=0.30.0",
+    "matplotlib>=3.9.0",
+    "mjlab",
+    "mujoco>=3.3.0",
+    "mujoco-menagerie",
+    "numpy>=2.0.0",
+    "pillow>=10.0.0",
+    "supermimic",
+    "torch>=2.14.0,<2.15",
+]
+
+[tool.uv.sources]
+supermimic = { git = "https://github.com/alexis779/supermimic.git" }
+
+[build-system]
+requires = ["uv_build>=0.8.19,<0.9.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "slobot_humanoid"
+module-root = "src"

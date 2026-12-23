@@ -14,7 +14,7 @@ https://github.com/user-attachments/assets/6a7c1dc9-031a-43ce-aec4-69203a5e15e6
 
 ### Bearing −99 deg
 
-The Genesis-trained base turns onto the commanded bearing. The MuJoCo-trained base turns less far and covers less distance along that bearing.
+The Genesis-trained base turns onto the commanded bearing. The MuJoCo-trained base ends to the right of that bearing and covers less distance along it.
 
 https://github.com/user-attachments/assets/a3e6ce06-f4d2-4717-ba36-8ce6827803aa
 
@@ -89,6 +89,23 @@ The paper trains motion tracking with the BeyondMimic tracking reward, without t
 
 The walks in this repository are scored with the SuperMimic tracking reward on the real post-step state. That reward keeps the body and root tracking terms, adds command linear velocity, command yaw rate, and heading, and adds posture terms for waist roll, hip roll and yaw, and torso upright. The positive weights sum to 12. Action-rate and joint-limit penalties are subtracted after that sum. A perfect step therefore scores 0.24. The motion reference stays on frame 27596 of the `bones_walk` dataset.
 
+## Control loop
+
+Each walk step lasts 0.02 s. The environment holds the current state and sends the observation to the policy. The goal arrives as a separate input. The policy returns an action. The environment applies that action, steps, and returns the next observation and reward.
+
+![Generic control loop](figures/rl-control-loop.jpg)
+
+On the G1 walk, the simulator is the environment, the actor is the policy, the observation is the 68-number state, the goal is the velocity command, and the action is the 29-number joint command. The simulator turns the action into a PD joint target and runs 4 sim steps of 0.005 s.
+
+The actor is goal-conditioned:
+
+`a = π(o, g)`
+
+- `o` is the 68-number robot observation from the simulator
+- `g` is the velocity command `[vx, vy, wz]`, the goal for the humanoid
+
+![G1 control loop](figures/control-loop.jpg)
+
 ## Dataset
 
 The policies were trained on walk clips. A person walked while sensors recorded the motion. That recording is motion-capture (MoCap) data. The MoCap was then retargeted onto the Unitree G1 geometry, so each frame is a G1 pose. From that retargeted library, only walk clips were selected.
@@ -103,17 +120,17 @@ Each trajectory chart draws the commanded bearing as a dotted line. Every panel 
 
 ### Cross-track off
 
-With `k = 0`, the yaw command follows heading error alone. The Genesis-trained base stays near the dotted bearing in both simulators. The MuJoCo-trained base leaves that bearing.
+With `k = 0`, the yaw command follows heading error alone. The Genesis-trained base stays closer to the dotted bearing than the MuJoCo-trained base. Both policies leave the bearing farther than they do with cross-track on.
 
 #### Bearing 0 deg
 
-The Genesis-trained base finished near yaw −6 deg in both simulators, at about x = 11.5 m and y = −1 m. The MuJoCo-trained base drifted to the left of the bearing and finished near yaw 35 deg in Genesis and 41 deg in MuJoCo, at about y = 4.7 m.
+The Genesis-trained base finished near yaw 8 deg in Genesis and 6 deg in MuJoCo, at about y = 1.4 m and y = 0.7 m. The MuJoCo-trained base drifted to the left of the bearing and finished near yaw 35 deg in Genesis and 42 deg in MuJoCo, at about y = 4.7 m and y = 4.6 m.
 
 ![Pelvis trajectories at 0 deg, cross-track off](figures/trajectories-0-cross-track-off-bearing-20s.png)
 
 #### Bearing −99 deg
 
-The Genesis-trained base finished near yaw −94 deg in Genesis and −88 deg in MuJoCo, close to the commanded bearing. The MuJoCo-trained base finished near yaw −55 deg in both simulators and ended several metres to the right of the dotted line.
+The Genesis-trained base finished near yaw −84 deg in Genesis and −86 deg in MuJoCo, short of the commanded bearing, and ended several metres to the right of the dotted line. The MuJoCo-trained base finished near yaw −55 deg in both simulators and ended farther to the right.
 
 ![Pelvis trajectories at -99 deg, cross-track off](figures/trajectories-m99-cross-track-off-bearing-20s.png)
 
@@ -127,13 +144,13 @@ Yaw-rate error is the commanded yaw rate minus the body yaw rate. Each error lin
 
 #### Bearing 0 deg
 
-The Genesis-trained base finished near yaw 2 deg in Genesis and 0 deg in MuJoCo, with lateral error under 0.3 m. The MuJoCo-trained base drifted and finished near yaw −18 deg in Genesis and −14 deg in MuJoCo. Cumulative tracking reward over 20 s: Genesis sim 138.8 for the Genesis-trained base and 125.4 for the MuJoCo-trained base; MuJoCo sim 140.0 and 125.2.
+The Genesis-trained base finished near yaw −2 deg in Genesis and −6 deg in MuJoCo, with lateral error under 0.3 m. The MuJoCo-trained base drifted and finished near yaw −18 deg in Genesis and −12 deg in MuJoCo. Cumulative tracking reward over 20 s: Genesis sim 138.0 for the Genesis-trained base and 124.3 for the MuJoCo-trained base; MuJoCo sim 138.0 and 124.9.
 
 ![Pelvis trajectories at 0 deg, cross-track on](figures/trajectories-0-cross-track-on-bearing-20s.png)
 
 ![Cumulative reward at 0 deg](figures/reward-0-wz-err-20s.png)
 
-The Genesis-trained yaw-rate error stays near zero. The MuJoCo-trained error grows to about −0.3 rad/s and stays there while the robot drifts off the bearing. Cumulative command yaw-rate reward over 20 s: Genesis sim 28.0 for the Genesis-trained base and 17.1 for the MuJoCo-trained base; MuJoCo sim 28.4 and 17.4.
+The Genesis-trained yaw-rate error stays near −0.1 rad/s. The MuJoCo-trained error grows to about −0.3 to −0.4 rad/s while the robot drifts off the bearing. Cumulative command yaw-rate reward over 20 s: Genesis sim 27.9 for the Genesis-trained base and 16.8 for the MuJoCo-trained base; MuJoCo sim 28.0 and 17.3.
 
 ![Yaw-rate error at 0 deg](figures/yaw-rate-error-0-wz-err-20s.png)
 
@@ -141,13 +158,13 @@ The Genesis-trained yaw-rate error stays near zero. The MuJoCo-trained error gro
 
 #### Bearing −99 deg
 
-The Genesis-trained base finished near yaw −95 deg in Genesis and −98 deg in MuJoCo. The MuJoCo-trained base finished near yaw −102 deg in Genesis and −105 deg in MuJoCo, and it covered less distance along the bearing. Cumulative tracking reward over 20 s: Genesis sim 135.1 for the Genesis-trained base and 120.1 for the MuJoCo-trained base; MuJoCo sim 135.4 and 118.1.
+The Genesis-trained base finished near yaw −94 deg in Genesis and −99 deg in MuJoCo. The MuJoCo-trained base finished near yaw −102 deg in Genesis and −106 deg in MuJoCo, and it covered less distance along the bearing. Cumulative tracking reward over 20 s: Genesis sim 133.8 for the Genesis-trained base and 121.4 for the MuJoCo-trained base; MuJoCo sim 133.2 and 117.7.
 
 ![Pelvis trajectories at -99 deg, cross-track on](figures/trajectories-m99-cross-track-on-bearing-20s.png)
 
 ![Cumulative reward at -99 deg](figures/reward-m99-wz-err-20s.png)
 
-The Genesis-trained yaw-rate error starts near −0.25 rad/s during the turn and returns to zero after the heading settles. The MuJoCo-trained error stays near −0.3 to −0.4 rad/s for the whole walk. Cumulative command yaw-rate reward over 20 s: Genesis sim 25.9 for the Genesis-trained base and 14.1 for the MuJoCo-trained base; MuJoCo sim 25.5 and 12.7.
+The Genesis-trained yaw-rate error starts near −0.28 rad/s during the turn and moves toward −0.1 rad/s after the heading settles. The MuJoCo-trained error stays near −0.2 to −0.4 rad/s for the whole walk. Cumulative command yaw-rate reward over 20 s: Genesis sim 25.4 for the Genesis-trained base and 16.6 for the MuJoCo-trained base; MuJoCo sim 24.9 and 12.5.
 
 ![Yaw-rate error at -99 deg](figures/yaw-rate-error-m99-wz-err-20s.png)
 

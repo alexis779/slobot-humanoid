@@ -23,7 +23,7 @@ The walks use these two Hugging Face models:
 | Genesis-trained base | `alexis779/supermimic-g1-velocity-bones-walk-genesis` |
 | MuJoCo-trained base | `alexis779/supermimic-g1-velocity-bones-walk-mujoco` |
 
-The Genesis model is the iteration-4000 checkpoint. The MuJoCo actor is `99c3e293672575f5231b49206ef36585a2b678466cc3f901f84c7a7ae4b54ec7`.
+The Genesis model is the iteration-5000 checkpoint. The MuJoCo actor is `99c3e293672575f5231b49206ef36585a2b678466cc3f901f84c7a7ae4b54ec7`.
 
 The walk motions are the Hugging Face dataset `alexis779/supermimic-motions-bones-walk`.
 
@@ -67,7 +67,7 @@ export ROCM_PATH="$PWD/../Genesis/.venv/lib/python3.12/site-packages/_rocm_sdk_c
   --max-iterations 5000
 ```
 
-The walks use the Genesis checkpoint saved at iteration 4000.
+The walks use the Genesis checkpoint saved at iteration 5000.
 
 A short local Genesis smoke run:
 

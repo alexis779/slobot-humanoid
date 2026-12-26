@@ -8,7 +8,14 @@ from huggingface_hub import snapshot_download
 
 GENESIS_MODEL = "alexis779/supermimic-g1-velocity-bones-walk-genesis"
 MUJOCO_MODEL = "alexis779/supermimic-g1-velocity-bones-walk-mujoco"
-MOTION_DATASET = "alexis779/supermimic-motions-bones-walk"
+_LOCAL_MOTION = (
+    Path(__file__).resolve().parents[3] / "supermimic" / "data" / "bones_walk"
+)
+MOTION_DATASET = (
+    str(_LOCAL_MOTION)
+    if (_LOCAL_MOTION / "root_quat_w.npy").is_file()
+    else "alexis779/supermimic-motions-bones-walk"
+)
 
 
 def _local_dir(spec: str | Path) -> Path | None:

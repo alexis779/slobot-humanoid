@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import math
-import re
 import subprocess
 import sys
 from pathlib import Path
@@ -23,7 +22,7 @@ from slobot_humanoid.hub import GENESIS_MODEL, MUJOCO_MODEL  # noqa: E402
 
 GENESIS_BASE = __import__("os").environ.get("GENESIS_BASE", GENESIS_MODEL)
 MUJOCO_BASE = __import__("os").environ.get("MUJOCO_BASE", MUJOCO_MODEL)
-from slobot_humanoid.g1.config import g1_xml  # noqa: E402
+from slobot_humanoid.g1.config import actuator_for, g1_xml  # noqa: E402
 
 XML = g1_xml()
 OUT_GENESIS = Path("mujoco-sim-genesis-trained.mp4")
@@ -47,47 +46,47 @@ ACTION_DIM = 29
 HIDDEN = (2048, 1024, 512, 256)
 NORM_EPS = 1e-2
 
-_NATURAL_FREQ = 10 * 2.0 * math.pi
-_DAMPING_RATIO = 2.0
+
+def _add_position_actuators(spec: mujoco.MjSpec) -> None:
+    """Add the mjlab G1 ``<position>`` actuators used in training."""
+    for joint in spec.joints:
+        if joint.type == mujoco.mjtJoint.mjJNT_FREE:
+            continue
+        actuator = actuator_for(joint.name)
+        joint.armature = actuator.armature
+        servo = spec.add_actuator(name=joint.name, target=joint.name)
+        servo.trntype = mujoco.mjtTrn.mjTRN_JOINT
+        servo.dyntype = mujoco.mjtDyn.mjDYN_NONE
+        servo.gaintype = mujoco.mjtGain.mjGAIN_FIXED
+        servo.biastype = mujoco.mjtBias.mjBIAS_AFFINE
+        servo.gainprm[0] = actuator.stiffness
+        servo.biasprm[1] = -actuator.stiffness
+        servo.biasprm[2] = -actuator.damping
+        servo.inheritrange = 0.0
+        servo.ctrllimited = False
+        servo.forcelimited = True
+        servo.forcerange[:] = np.array([-actuator.effort_limit, actuator.effort_limit])
+        delta = actuator.effort_limit / actuator.stiffness
+        servo.ctrlrange[:] = np.array([joint.range[0] - delta, joint.range[1] + delta])
 
 
-def _reflected_inertia(rotor_inertia, gear_ratio) -> float:
-    return (
-        rotor_inertia[0] * (gear_ratio[1] * gear_ratio[2]) ** 2
-        + rotor_inertia[1] * gear_ratio[2] ** 2
-        + rotor_inertia[2]
-    )
+def _hinge_names(model: mujoco.MjModel) -> list[str]:
+    names = []
+    for joint_id in range(model.njnt):
+        name = mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_JOINT, joint_id)
+        if model.jnt_type[joint_id] == mujoco.mjtJoint.mjJNT_FREE:
+            continue
+        names.append(name)
+    if len(names) != ACTION_DIM:
+        raise RuntimeError(f"expected {ACTION_DIM} actuated joints, found {len(names)}")
+    return names
 
 
-def _pd(armature: float) -> tuple[float, float]:
-    stiffness = armature * _NATURAL_FREQ**2
-    damping = 2.0 * _DAMPING_RATIO * armature * _NATURAL_FREQ
-    return stiffness, damping
-
-
-_A5020 = _reflected_inertia((0.139e-4, 0.017e-4, 0.169e-4), (1, 1 + 46 / 18, 1 + 56 / 16))
-_A7520_14 = _reflected_inertia((0.489e-4, 0.098e-4, 0.533e-4), (1, 4.5, 1 + 48 / 22))
-_A7520_22 = _reflected_inertia((0.489e-4, 0.109e-4, 0.738e-4), (1, 4.5, 5))
-_A4010 = _reflected_inertia((0.068e-4, 0.0, 0.0), (1, 5, 5))
-_S5020, _D5020 = _pd(_A5020)
-_S7520_14, _D7520_14 = _pd(_A7520_14)
-_S7520_22, _D7520_22 = _pd(_A7520_22)
-_S4010, _D4010 = _pd(_A4010)
-ACTUATORS = (
-    (re.compile(r".*(?:elbow|shoulder_pitch|shoulder_roll|shoulder_yaw|wrist_roll)_joint"), _S5020, _D5020, 25.0, _A5020),
-    (re.compile(r"(?:.*_hip_pitch_joint|.*_hip_yaw_joint|waist_yaw_joint)"), _S7520_14, _D7520_14, 88.0, _A7520_14),
-    (re.compile(r"(?:.*_hip_roll_joint|.*_knee_joint)"), _S7520_22, _D7520_22, 139.0, _A7520_22),
-    (re.compile(r".*_wrist_(?:pitch|yaw)_joint"), _S4010, _D4010, 5.0, _A4010),
-    (re.compile(r"waist_(?:pitch|roll)_joint"), _S5020 * 2, _D5020 * 2, 50.0, _A5020 * 2),
-    (re.compile(r".*_ankle_(?:pitch|roll)_joint"), _S5020 * 2, _D5020 * 2, 50.0, _A5020 * 2),
-)
-
-
-def _actuator(name: str):
-    matches = [item for item in ACTUATORS if item[0].fullmatch(name)]
-    if len(matches) != 1:
-        raise KeyError(name)
-    return matches[0]
+def _joint_addrs(model: mujoco.MjModel, joints: list[str]) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    qadr = np.array([model.jnt_qposadr[model.joint(name).id] for name in joints])
+    dadr = np.array([model.jnt_dofadr[model.joint(name).id] for name in joints])
+    ctrl_ids = np.array([model.actuator(name).id for name in joints])
+    return qadr, dadr, ctrl_ids
 
 
 def _mlp(input_dim: int, hidden: tuple[int, ...], output_dim: int) -> nn.Sequential:
@@ -166,12 +165,16 @@ def _load_model() -> mujoco.MjModel:
     light.dir = [-0.4, 0.3, -1.0]
     light.diffuse = [0.8, 0.8, 0.8]
     light.ambient = [0.3, 0.3, 0.3]
+    _add_position_actuators(spec)
     model = spec.compile()
     model.opt.timestep = SIM_DT
+    model.opt.integrator = mujoco.mjtIntegrator.mjINT_IMPLICITFAST
     model.opt.iterations = 10
     model.opt.ls_iterations = 20
     model.vis.headlight.ambient[:] = 0.4
     model.vis.headlight.diffuse[:] = 0.6
+    if model.nu != ACTION_DIM:
+        raise RuntimeError(f"expected {ACTION_DIM} position actuators, found {model.nu}")
     return model
 
 
@@ -195,23 +198,8 @@ def _rollout(checkpoint: Path, title: str, out: Path) -> list[dict]:
     actor, scale, offset = _load_actor_numpy(checkpoint)
     model = _load_model()
     data = mujoco.MjData(model)
-    joints = []
-    for joint_id in range(model.njnt):
-        name = mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_JOINT, joint_id)
-        if model.jnt_type[joint_id] == mujoco.mjtJoint.mjJNT_FREE:
-            continue
-        joints.append(name)
-    qadr = np.array([model.jnt_qposadr[model.joint(name).id] for name in joints])
-    dadr = np.array([model.jnt_dofadr[model.joint(name).id] for name in joints])
-    kp = np.zeros(ACTION_DIM)
-    kv = np.zeros(ACTION_DIM)
-    effort = np.zeros(ACTION_DIM)
-    for i, name in enumerate(joints):
-        _, stiffness, damping, limit, armature = _actuator(name)
-        kp[i] = stiffness
-        kv[i] = damping
-        effort[i] = limit
-        model.dof_armature[dadr[i]] = armature
+    joints = _hinge_names(model)
+    qadr, dadr, ctrl_ids = _joint_addrs(model, joints)
 
     data.qpos[:] = 0.0
     data.qpos[2] = 0.76
@@ -257,10 +245,8 @@ def _rollout(checkpoint: Path, title: str, out: Path) -> list[dict]:
                 command = torch.tensor([[SPEED, 0.0, wz]], dtype=torch.float32)
                 raw = actor(torch.from_numpy(obs).view(1, 1, OBS_DIM), command).numpy().reshape(ACTION_DIM)
                 target = raw * scale + offset
+                data.ctrl[ctrl_ids] = target
                 for _ in range(DECIMATION):
-                    tau = kp * (target - data.qpos[qadr]) - kv * data.qvel[dadr]
-                    data.qfrc_applied[:] = 0.0
-                    data.qfrc_applied[dadr] = np.clip(tau, -effort, effort)
                     mujoco.mj_step(model, data)
 
                 t = (step + 1) * SIM_DT * DECIMATION

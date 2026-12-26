@@ -1,7 +1,7 @@
 """Score a fresh MuJoCo rollout of the four-panel controller.
 
-The video log has no full state, so this repeats the same PD loop, bearing,
-and cross-track command. Reward is the tracking reward on the real post-step
+The video log has no full state, so this repeats the same position-actuator
+loop, bearing, and cross-track command. Reward is the tracking reward on the real post-step
 state, using the MuJoCo world-model representation. The motion reference stays
 on the clip frame sampled at reset.
 """
@@ -49,23 +49,8 @@ def full_state(model, data, qadr, dadr) -> torch.Tensor:
 def rollout(actor, scale, offset, rep, targets, title: str) -> dict:
     model = roll._load_model()
     data = mujoco.MjData(model)
-    joints = []
-    for joint_id in range(model.njnt):
-        name = mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_JOINT, joint_id)
-        if model.jnt_type[joint_id] == mujoco.mjtJoint.mjJNT_FREE:
-            continue
-        joints.append(name)
-    qadr = np.array([model.jnt_qposadr[model.joint(name).id] for name in joints])
-    dadr = np.array([model.jnt_dofadr[model.joint(name).id] for name in joints])
-    kp = np.zeros(roll.ACTION_DIM)
-    kv = np.zeros(roll.ACTION_DIM)
-    effort = np.zeros(roll.ACTION_DIM)
-    for i, name in enumerate(joints):
-        _, stiffness, damping, limit, armature = roll._actuator(name)
-        kp[i] = stiffness
-        kv[i] = damping
-        effort[i] = limit
-        model.dof_armature[dadr[i]] = armature
+    joints = roll._hinge_names(model)
+    qadr, dadr, ctrl_ids = roll._joint_addrs(model, joints)
 
     data.qpos[:] = 0.0
     data.qpos[2] = 0.76
@@ -109,10 +94,8 @@ def rollout(actor, scale, offset, rep, targets, title: str) -> dict:
             command = torch.tensor([[roll.SPEED, 0.0, wz]], dtype=torch.float32)
             raw = actor(torch.from_numpy(obs).view(1, 1, roll.OBS_DIM), command)
             target = raw.numpy().reshape(roll.ACTION_DIM) * scale + offset
+            data.ctrl[ctrl_ids] = target
             for _ in range(roll.DECIMATION):
-                tau = kp * (target - data.qpos[qadr]) - kv * data.qvel[dadr]
-                data.qfrc_applied[:] = 0.0
-                data.qfrc_applied[dadr] = np.clip(tau, -effort, effort)
                 mujoco.mj_step(model, data)
 
             state = full_state(model, data, qadr, dadr)

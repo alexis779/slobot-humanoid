@@ -12,7 +12,7 @@ uv sync
 uv run python scripts/download_checkpoints.py
 ```
 
-`scripts/download_checkpoints.py` prefetches the two Hugging Face models and the `bones_walk` dataset into the Hugging Face cache. Scoring uses that dataset, or `MOTION` if that variable is set.
+`scripts/download_checkpoints.py` prefetches the two Hugging Face models and the published `bones_walk` dataset into the Hugging Face cache. Scoring uses the local yaw-aligned pack `../supermimic/data/bones_walk`, or `MOTION` if that variable is set.
 
 ## Checkpoints
 
@@ -25,20 +25,20 @@ The walks use these two Hugging Face models:
 
 The Genesis model is the iteration-5000 checkpoint. The MuJoCo actor is `99c3e293672575f5231b49206ef36585a2b678466cc3f901f84c7a7ae4b54ec7`.
 
-The walk motions are the Hugging Face dataset `alexis779/supermimic-motions-bones-walk`.
+The walk motions are the Hugging Face dataset `alexis779/supermimic-motions-bones-walk`. Clips whose mean pelvis yaw was near −90° were rotated by 180° so headings sit near +90°. Scoring uses the local pack `../supermimic/data/bones_walk` when that directory is present.
 
 ```bash
 uv run python scripts/download_checkpoints.py
 export GENESIS_BASE="alexis779/supermimic-g1-velocity-bones-walk-genesis"
 export MUJOCO_BASE="alexis779/supermimic-g1-velocity-bones-walk-mujoco"
-export MOTION="alexis779/supermimic-motions-bones-walk"
+export MOTION="$(uv run python -c 'from slobot_humanoid.hub import MOTION_DATASET; print(MOTION_DATASET)')"
 ```
 
 Each model contains `actor.pt` and `world_model.pt`. The actor reads the 68-number generalized-coordinate state and the velocity goal. The joint target is `action * scale + offset`, with scale and offset stored on the world model.
 
 ## Train
 
-The trainers are the installed SuperMimic package. The walk pack is the Hugging Face dataset above. SuperMimic reads a directory, so the commands below use the cached snapshot.
+The trainers are the installed SuperMimic package. The walk pack is the local yaw-aligned directory above. SuperMimic reads a directory, so the commands below use that pack.
 
 ```bash
 export MOTION="$(uv run python -c 'from slobot_humanoid.hub import MOTION_DATASET, dataset_dir; print(dataset_dir(MOTION_DATASET))')"
@@ -89,7 +89,7 @@ scripts/reproduce.sh -99 artifacts/bearing-m99
 
 Each command records the Genesis row, records the MuJoCo row, stacks the four panels, and writes the pelvis trajectories. The commanded bearing is a dotted line on that trajectory chart. Set `CROSS_TRACK=0` to record the same walks with cross-track correction off.
 
-The MuJoCo recorder applies the PD torques itself and does not subtract encoder bias. That is the loop used by the videos. Each recording is 20 s.
+The MuJoCo recorder uses the same position actuators as training: it writes the joint target to `ctrl`, and MuJoCo applies the PD. Encoder bias stays at zero. That is the loop used by the videos. Each recording is 20 s.
 
 ## Score the reward
 

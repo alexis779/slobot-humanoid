@@ -110,7 +110,7 @@ The actor is goal-conditioned:
 
 The policies were trained on walk clips. A person walked while sensors recorded the motion. That recording is motion-capture (MoCap) data. The MoCap was then retargeted onto the Unitree G1 geometry, so each frame is a G1 pose. From that retargeted library, only walk clips were selected.
 
-The source library is [BONES-SEED](https://huggingface.co/datasets/bones-studio/seed). Bones Studio captured the walks with Vicon optical motion capture at 120 fps. NVIDIA retargeted those takes to Unitree G1 joint trajectories. The walk pack used here keeps 771 clips, resampled to 50 fps, and is published as [`alexis779/supermimic-motions-bones-walk`](https://huggingface.co/datasets/alexis779/supermimic-motions-bones-walk). Together the clips last about 81 minutes.
+The source library is [BONES-SEED](https://huggingface.co/datasets/bones-studio/seed). Bones Studio captured the walks with Vicon optical motion capture at 120 fps. NVIDIA retargeted those takes to Unitree G1 joint trajectories. The walk pack used here keeps 771 clips, resampled to 50 fps, and is published as [`alexis779/supermimic-motions-bones-walk`](https://huggingface.co/datasets/alexis779/supermimic-motions-bones-walk). Clips whose mean pelvis yaw was near −90° are rotated by 180° so headings sit near +90°. Together the clips last about 81 minutes.
 
 One clip from that pack is `walk_ff_start_180_R_002__A234`. It starts from a stand, walks, and turns. The kinematic replay and the joint time series of that clip are in [CLIP.md](CLIP.md).
 

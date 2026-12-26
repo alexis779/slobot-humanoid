@@ -2,7 +2,23 @@
 
 https://github.com/user-attachments/assets/5cbb5b76-d23f-4ff0-8da4-10970ac6912c
 
-This note shows the joint time series of one walk clip from the training pack. The clip is `walk_ff_start_180_R_002__A234`. It lasts 5.44 s at 50 fps. Each chart is one joint position in radians.
+This note shows one walk clip from the training pack. The clip is `walk_ff_start_180_R_002__A234`. It lasts 5.44 s at 50 fps.
+
+## Pelvis path
+
+The orange line is the pelvis projected onto the world XY plane. The blue arrows sit on that path and show pelvis yaw. Yaw 0 points along world +X.
+
+![Pelvis path and yaw](figures/bones-walk-clip-joints/pelvis_xy_yaw.png)
+
+## Pelvis velocity
+
+World-frame pelvis `vx` and `vy` use the left axis, in m/s. Yaw rate `wz` uses the right axis, in rad/s.
+
+![Pelvis vx, vy, and wz](figures/bones-walk-clip-joints/pelvis_vx_vy_wz.png)
+
+## Joint positions
+
+Each chart is one joint position in radians.
 
 ## Left leg
 
